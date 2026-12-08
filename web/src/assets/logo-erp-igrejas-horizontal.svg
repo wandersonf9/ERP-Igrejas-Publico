@@ -1,0 +1,16 @@
+﻿<svg width="512" height="160" viewBox="0 0 512 160" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="g" x1="20" y1="16" x2="124" y2="136" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#304FFE"/>
+      <stop offset="1" stop-color="#00B8D4"/>
+    </linearGradient>
+  </defs>
+  <rect x="16" y="16" width="112" height="112" rx="26" fill="url(#g)"/>
+  <path d="M42 81V69L72 47L102 69V81H94V72.5L72 56L50 72.5V81H42Z" fill="#EAF1FF"/>
+  <rect x="50" y="80" width="44" height="24" rx="6" fill="#EAF1FF"/>
+  <rect x="69" y="56" width="6" height="28" rx="3" fill="#FFFFFF"/>
+  <rect x="61" y="65" width="22" height="6" rx="3" fill="#FFFFFF"/>
+
+  <text x="152" y="74" fill="#1A2A47" font-size="42" font-family="Inter, Segoe UI, sans-serif" font-weight="800">ERP Igrejas</text>
+  <text x="152" y="106" fill="#52607A" font-size="20" font-family="Inter, Segoe UI, sans-serif" font-weight="500">Gestão pastoral e administrativa</text>
+</svg>

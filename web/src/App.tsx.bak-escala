@@ -1,0 +1,1538 @@
+﻿import { FormEvent, useEffect, useMemo, useState } from "react";
+import {
+  createCongregation,
+  createCulto,
+  createDepartment,
+  createDepartmentLeader,
+  createDizimo,
+  createEscala,
+  createEvento,
+  createFinanceiro,
+  createObreiro,
+  createPerson,
+  getChurchSettings,
+  getMe,
+  getPainelMembro,
+  healthCheck,
+  listAuditEvents,
+  listCongregations,
+  listCultos,
+  listDepartments,
+  listDepartmentLeaders,
+  listDizimos,
+  listEscalas,
+  listEventos,
+  listFinanceiro,
+  listObreiros,
+  listPeople,
+  login,
+  loginWithMfa,
+  updateChurchSettings,
+  updatePerfilMembro,
+  updatePerson,
+} from "./api";
+import type {
+  AuditEvent,
+  AuthUser,
+  ChurchSettings,
+  Congregation,
+  Culto,
+  Department,
+  DepartmentLeader,
+  DizimoMembro,
+  EscalaCulto,
+  EventoIgreja,
+  LancamentoFinanceiro,
+  Obreiro,
+  PainelMembro,
+  Person,
+} from "./types";
+const brandLogo = "/imagens/logo-sistema.svg";
+
+const TOKEN_KEY = "erp_igrejas_token";
+const SAMPLE_ADMIN = "admin@igreja.org";
+const SAMPLE_PASSWORD = "Admin@123456";
+const SAMPLE_MEMBER = "demo.membro@igreja.org";
+const SAMPLE_MEMBER_PASSWORD = "Demo@123456";
+const APP_TITLE = "Painel de Gestão da Igreja";
+const INSTAGRAM_URL = "https://instagram.com/suaigreja";
+const DEVELOPER_NAME = "SemeiaTech";
+
+type Modulo = "visao" | "membros" | "obreiros" | "departamentos" | "congregacoes" | "cultos" | "escalas" | "financeiro";
+
+type MfaChallengeState = {
+  challengeId: string;
+  expiresAt: string;
+  email: string;
+  developmentCode?: string;
+};
+
+function formatCurrency(value: number) {
+  return value.toLocaleString("pt-BR", {
+    style: "currency",
+    currency: "BRL",
+    minimumFractionDigits: 2,
+  });
+}
+
+function formatDate(value: string) {
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) {
+    return value;
+  }
+  return parsed.toLocaleDateString("pt-BR");
+}
+
+function buildQrCodeUrl(payload: string): string {
+  return `https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(payload)}`;
+}
+
+export function App() {
+  const currentYear = new Date().getFullYear();
+  const [apiOnline, setApiOnline] = useState<boolean | null>(null);
+  const [token, setToken] = useState<string>(() => localStorage.getItem(TOKEN_KEY) ?? "");
+  const [me, setMe] = useState<AuthUser | null>(null);
+  const [painelMembro, setPainelMembro] = useState<PainelMembro | null>(null);
+  const [congregations, setCongregations] = useState<Congregation[]>([]);
+  const [people, setPeople] = useState<Person[]>([]);
+  const [departments, setDepartments] = useState<Department[]>([]);
+  const [departmentLeaders, setDepartmentLeaders] = useState<Record<string, DepartmentLeader[]>>({});
+  const [churchSettings, setChurchSettings] = useState<Record<string, ChurchSettings>>({});
+  const [cultos, setCultos] = useState<Culto[]>([]);
+  const [eventos, setEventos] = useState<EventoIgreja[]>([]);
+  const [escalas, setEscalas] = useState<EscalaCulto[]>([]);
+  const [obreiros, setObreiros] = useState<Obreiro[]>([]);
+  const [financeiro, setFinanceiro] = useState<LancamentoFinanceiro[]>([]);
+  const [dizimos, setDizimos] = useState<DizimoMembro[]>([]);
+  const [auditEvents, setAuditEvents] = useState<AuditEvent[]>([]);
+  const [selectedPersonId, setSelectedPersonId] = useState("");
+  const [search, setSearch] = useState("");
+  const [moduloAtivo, setModuloAtivo] = useState<Modulo>("visao");
+  const [loading, setLoading] = useState(false);
+  const [actionLoading, setActionLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
+  const [mfaChallenge, setMfaChallenge] = useState<MfaChallengeState | null>(null);
+  const [mfaCode, setMfaCode] = useState("");
+
+  const isMembro = me?.role === "membro";
+  const isAdmin = me?.role === "admin";
+
+  useEffect(() => {
+    void healthCheck().then(() => setApiOnline(true)).catch(() => setApiOnline(false));
+  }, []);
+
+  useEffect(() => {
+    if (!token) {
+      setMe(null);
+      setPainelMembro(null);
+      setCongregations([]);
+      setPeople([]);
+      setDepartments([]);
+      setDepartmentLeaders({});
+      setChurchSettings({});
+      setCultos([]);
+      setEventos([]);
+      setEscalas([]);
+      setObreiros([]);
+      setFinanceiro([]);
+      setDizimos([]);
+      setAuditEvents([]);
+      setSelectedPersonId("");
+      localStorage.removeItem(TOKEN_KEY);
+      return;
+    }
+
+    localStorage.setItem(TOKEN_KEY, token);
+    setMfaChallenge(null);
+    setMfaCode("");
+    void refreshDashboard(token);
+  }, [token]);
+
+  async function withFallback<T>(promise: Promise<T>, fallback: T): Promise<T> {
+    try {
+      return await promise;
+    } catch {
+      return fallback;
+    }
+  }
+
+  async function refreshDashboard(accessToken: string): Promise<void> {
+    try {
+      setLoading(true);
+      const nextMe = await getMe(accessToken);
+
+      if (nextMe.role === "membro") {
+        const painel = await getPainelMembro(accessToken);
+        setMe(nextMe);
+        setPainelMembro(painel);
+        setCongregations([]);
+        setPeople([]);
+        setDepartments([]);
+        setDepartmentLeaders({});
+        setChurchSettings({});
+        setCultos([]);
+        setEventos([]);
+        setEscalas([]);
+        setObreiros([]);
+        setFinanceiro([]);
+        setDizimos([]);
+        setAuditEvents([]);
+        setSelectedPersonId("");
+        return;
+      }
+
+      const [nextCongregations, nextPeople, nextDepartments, nextCultos, nextEventos, nextEscalas, nextObreiros, nextFinanceiro, nextDizimos, nextAudit] = await Promise.all([
+        withFallback(listCongregations(accessToken), [] as Congregation[]),
+        withFallback(listPeople(accessToken), [] as Person[]),
+        withFallback(listDepartments(accessToken), [] as Department[]),
+        withFallback(listCultos(accessToken), [] as Culto[]),
+        withFallback(listEventos(accessToken), [] as EventoIgreja[]),
+        withFallback(listEscalas(accessToken), [] as EscalaCulto[]),
+        withFallback(listObreiros(accessToken), [] as Obreiro[]),
+        withFallback(listFinanceiro(accessToken), [] as LancamentoFinanceiro[]),
+        withFallback(listDizimos(accessToken), [] as DizimoMembro[]),
+        withFallback(listAuditEvents(accessToken), [] as AuditEvent[]),
+      ]);
+
+      const leadersEntries = await Promise.all(
+        nextDepartments.map(async (department) => {
+          const leaders = await withFallback(listDepartmentLeaders(accessToken, department.id), [] as DepartmentLeader[]);
+          return [department.id, leaders] as const;
+        }),
+      );
+
+      const settingsEntries = await Promise.all(
+        nextCongregations.map(async (congregation) => {
+          const settings = await withFallback(getChurchSettings(accessToken, congregation.id), {
+            congregationId: congregation.id,
+            churchName: congregation.name,
+            logoUrl: "/imagens/logo-sistema.svg",
+            updatedAt: new Date().toISOString(),
+          } as ChurchSettings);
+          return [congregation.id, settings] as const;
+        }),
+      );
+
+      setMe(nextMe);
+      setPainelMembro(null);
+      setCongregations(nextCongregations);
+      setPeople(nextPeople);
+      setDepartments(nextDepartments);
+      setDepartmentLeaders(Object.fromEntries(leadersEntries));
+      setChurchSettings(Object.fromEntries(settingsEntries));
+      setCultos(nextCultos);
+      setEventos(nextEventos);
+      setEscalas(nextEscalas);
+      setObreiros(nextObreiros);
+      setFinanceiro(nextFinanceiro);
+      setDizimos(nextDizimos);
+      setAuditEvents(nextAudit);
+      setSelectedPersonId((current) => (nextPeople.some((item) => item.id === current) ? current : (nextPeople[0]?.id ?? "")));
+    } catch (cause) {
+      setError((cause as Error).message);
+      setToken("");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function runAction(action: () => Promise<void>, successMessage: string) {
+    if (!token) {
+      return;
+    }
+
+    try {
+      setActionLoading(true);
+      setError(null);
+      await action();
+      await refreshDashboard(token);
+      setSuccess(successMessage);
+    } catch (cause) {
+      setError((cause as Error).message);
+    } finally {
+      setActionLoading(false);
+    }
+  }
+
+  const filteredPeople = useMemo(() => {
+    const term = search.trim().toLowerCase();
+    if (!term) {
+      return people;
+    }
+
+    return people.filter((person) =>
+      [person.fullName, person.displayName, person.email ?? "", person.phone ?? "", person.whatsapp ?? ""]
+        .join(" ")
+        .toLowerCase()
+        .includes(term),
+    );
+  }, [people, search]);
+
+  const selectedPerson = useMemo(
+    () => people.find((item) => item.id === selectedPersonId) ?? null,
+    [people, selectedPersonId],
+  );
+
+  const allMemberCards = useMemo(() => {
+    return people.map((person) => {
+      const congregationName = congregations.find((item) => item.id === person.congregationId)?.name ?? "Congregação";
+      const logoUrl = churchSettings[person.congregationId]?.logoUrl || brandLogo;
+      const qrPayload = [
+        `membro:${person.id}`,
+        `nome:${person.fullName}`,
+        `Congregação:${congregationName}`,
+        `status:${person.participationStatus}`,
+        `cpf:${person.cpf ?? ""}`,
+      ].join("|");
+
+      return {
+        person,
+        congregationName,
+        logoUrl,
+        qrPayload,
+        qrUrl: buildQrCodeUrl(qrPayload),
+      };
+    });
+  }, [people, congregations, churchSettings]);
+
+  const totalDizimos = useMemo(
+    () => financeiro.filter((item) => item.tipo === "dizimo").reduce((acc, item) => acc + item.valor, 0),
+    [financeiro],
+  );
+  const totalOfertas = useMemo(
+    () => financeiro.filter((item) => item.tipo === "oferta").reduce((acc, item) => acc + item.valor, 0),
+    [financeiro],
+  );
+  const totalDespesas = useMemo(
+    () => financeiro.filter((item) => item.tipo === "despesa").reduce((acc, item) => acc + item.valor, 0),
+    [financeiro],
+  );
+
+  const saldoAtual = totalDizimos + totalOfertas - totalDespesas;
+
+  const totalPagoMembro = useMemo(
+    () => (painelMembro?.pagamentos ?? []).filter((item) => item.status === "confirmado").reduce((acc, item) => acc + item.valor, 0),
+    [painelMembro],
+  );
+
+  function onLogout() {
+    setToken("");
+  }
+
+  function baixarCarteirinha() {
+    if (!painelMembro) {
+      return;
+    }
+
+    const qrUrl = buildQrCodeUrl(`membro:${painelMembro.membro.id}|codigo:${painelMembro.carteirinha.codigo}|cpf:${painelMembro.carteirinha.cpf ?? ""}`);
+
+    const html = `<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <title>Carteirinha - ${painelMembro.carteirinha.nomeExibicao}</title>
+  <style>
+    body { font-family: Arial, sans-serif; background:#f3f6ff; padding: 24px; }
+    .card { max-width: 460px; margin:0 auto; border-radius: 24px; border: 1px solid #dce3f2; background: linear-gradient(160deg, #ffffff 0%, #f6f9ff 100%); padding:18px; position: relative; overflow: hidden; box-shadow: 0 14px 34px rgba(17,30,61,0.12); }
+    .topo { display:flex; align-items:center; justify-content:space-between; margin-bottom: 14px; }
+    .head { font-size: 12px; color:#304ffe; font-weight:700; letter-spacing: 0.08em; }
+    .logo { max-height: 56px; max-width: 180px; object-fit: contain; }
+    .conteudo { display:grid; grid-template-columns: 108px 1fr; gap: 12px; }
+    .foto { width: 108px; height: 134px; border-radius: 16px; border: 1px solid #d7e1fb; background: linear-gradient(180deg, #f8fbff 0%, #edf3ff 100%); display:flex; align-items:center; justify-content:center; text-align:center; color:#52607a; font-size:12px; font-weight:700; }
+    .nome { font-size: 19px; margin: 0 0 8px; color:#1c2335; }
+    .info { margin: 3px 0; color:#1b2233; font-size: 14px; }
+    .info strong { color:#1d2b4d; }
+    .rodape { margin-top: 12px; display:flex; justify-content:space-between; align-items:flex-end; gap: 12px; }
+    .meta { font-size: 12px; color:#52607a; }
+    .qr { width: 124px; height: 124px; border: 1px solid #dce3f2; border-radius: 12px; background: #fff; padding: 6px; }
+    .code { margin-top: 10px; font-size: 12px; color:#52607a; text-align: center; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="topo">
+      <div class="head">MEMBRO DA IGREJA</div>
+      <img class="logo" src="${painelMembro.carteirinha.logoUrl || brandLogo}" alt="Logo da igreja" />
+    </div>
+    <div class="conteudo">
+      <div class="foto">FOTO<br/>3x4</div>
+      <div>
+        <h1 class="nome">${painelMembro.carteirinha.nomeCompleto}</h1>
+        <p class="info"><strong>Código:</strong> ${painelMembro.carteirinha.codigo}</p>
+        <p class="info"><strong>CPF:</strong> ${painelMembro.carteirinha.cpf || "Não informado"}</p>
+        <p class="info"><strong>Congregação:</strong> ${painelMembro.carteirinha.congregacao}</p>
+        <p class="info"><strong>Status:</strong> ${painelMembro.carteirinha.status}</p>
+        <p class="info"><strong>Validade:</strong> ${formatDate(painelMembro.carteirinha.validade)}</p>
+      </div>
+    </div>
+    <div class="rodape">
+      <div class="meta">
+        <div><strong>Email:</strong> ${painelMembro.carteirinha.email || "Não informado"}</div>
+        <div><strong>Telefone:</strong> ${painelMembro.carteirinha.telefone || "Não informado"}</div>
+      </div>
+      <img class="qr" src="${qrUrl}" alt="QR Code da carteirinha" />
+    </div>
+    <p class="code">Documento gerado pelo ERP Igrejas</p>
+  </div>
+</body>
+</html>`;
+
+    const blob = new Blob([html], { type: "text/html;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `carteirinha-${painelMembro.carteirinha.codigo.toLowerCase()}.html`;
+    anchor.click();
+    URL.revokeObjectURL(url);
+  }
+
+  async function onLoginSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const email = new FormData(form).get("email");
+    const password = new FormData(form).get("password");
+
+    if (typeof email !== "string" || typeof password !== "string") {
+      setError("Informe e-mail e senha.");
+      return;
+    }
+
+    try {
+      setActionLoading(true);
+      setError(null);
+      const result = await login(email, password);
+
+      if ("requiresMfa" in result && result.requiresMfa) {
+        setMfaChallenge({
+          challengeId: result.challengeId,
+          expiresAt: result.expiresAt,
+          email: result.email,
+          ...(result.developmentCode ? { developmentCode: result.developmentCode } : {}),
+        });
+        setMfaCode("");
+        setSuccess("Código de verificação enviado. Informe o MFA para continuar.");
+        return;
+      }
+
+      if (!("accessToken" in result)) {
+        setError("Resposta de autenticação inválida.");
+        return;
+      }
+
+      setToken(result.accessToken);
+      setSuccess("Acesso realizado com sucesso.");
+    } catch (cause) {
+      setError((cause as Error).message);
+    } finally {
+      setActionLoading(false);
+    }
+  }
+
+  async function onMfaSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!mfaChallenge) {
+      setError("Desafio MFA não encontrado. Faça login novamente.");
+      return;
+    }
+
+    try {
+      setActionLoading(true);
+      setError(null);
+      const result = await loginWithMfa(mfaChallenge.challengeId, mfaCode);
+      if (!("accessToken" in result)) {
+        setError("Resposta de autenticação inválida.");
+        return;
+      }
+
+      setToken(result.accessToken);
+      setSuccess("Acesso realizado com sucesso.");
+      setMfaChallenge(null);
+      setMfaCode("");
+    } catch (cause) {
+      setError((cause as Error).message);
+    } finally {
+      setActionLoading(false);
+    }
+  }
+
+  function onCancelMfa(): void {
+    setMfaChallenge(null);
+    setMfaCode("");
+    setSuccess(null);
+  }
+
+  async function onUpdatePerfilMembroSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!token) return;
+
+    const form = event.currentTarget;
+    const data = new FormData(form);
+
+    await runAction(
+      async () => {
+        await updatePerfilMembro(token, {
+          fullName: data.get("fullName"),
+          displayName: data.get("displayName"),
+          birthDate: data.get("birthDate"),
+          gender: data.get("gender"),
+          cpf: data.get("cpf"),
+          email: data.get("email"),
+          phone: data.get("phone"),
+          whatsapp: data.get("whatsapp"),
+          addressLine: data.get("addressLine"),
+          district: data.get("district"),
+          city: data.get("city"),
+          state: data.get("state"),
+          zipCode: data.get("zipCode"),
+          familyCode: data.get("familyCode"),
+          lembreteDizimoAtivo: data.get("lembreteDizimoAtivo") === "on",
+        });
+      },
+      "Perfil atualizado com sucesso.",
+    );
+  }
+
+  async function onCreatePersonSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!token) return;
+
+    const form = event.currentTarget;
+    const data = new FormData(form);
+
+    try {
+      setActionLoading(true);
+      setError(null);
+
+      const result = await createPerson(token, {
+        fullName: data.get("fullName"),
+        displayName: data.get("displayName"),
+        congregationId: data.get("congregationId"),
+        participationStatus: data.get("participationStatus"),
+        birthDate: data.get("birthDate"),
+        gender: data.get("gender"),
+        cpf: data.get("cpf"),
+        phone: data.get("phone"),
+        whatsapp: data.get("whatsapp"),
+        email: data.get("email"),
+        addressLine: data.get("addressLine"),
+        district: data.get("district"),
+        city: data.get("city"),
+        state: data.get("state"),
+        zipCode: data.get("zipCode"),
+        familyCode: data.get("familyCode"),
+        departmentId: data.get("departmentId"),
+        ministerioEntradaEm: data.get("ministerioEntradaEm"),
+        ministerioDesligamentoEm: data.get("ministerioDesligamentoEm"),
+        statusPublico: data.get("statusPublico") === "on",
+        lembreteDizimoAtivo: data.get("lembreteDizimoAtivo") === "on",
+      });
+
+      await refreshDashboard(token);
+
+      const provisionedMessage = result.provisionedUser
+        ? ` Usuário criado automaticamente: ${result.provisionedUser.email} / ${result.provisionedUser.temporaryPassword}`
+        : "";
+
+      setSuccess(`Membro cadastrado com sucesso.${provisionedMessage}`);
+      form.reset();
+    } catch (cause) {
+      setError((cause as Error).message);
+    } finally {
+      setActionLoading(false);
+    }
+  }
+
+  async function onUpdatePersonSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!token || !selectedPerson) return;
+
+    const form = event.currentTarget;
+    const data = new FormData(form);
+
+    await runAction(
+      async () => {
+        await updatePerson(token, selectedPerson.id, {
+          fullName: data.get("fullName"),
+          displayName: data.get("displayName"),
+          participationStatus: data.get("participationStatus"),
+          birthDate: data.get("birthDate"),
+          gender: data.get("gender"),
+          cpf: data.get("cpf"),
+          email: data.get("email"),
+          phone: data.get("phone"),
+          whatsapp: data.get("whatsapp"),
+          addressLine: data.get("addressLine"),
+          district: data.get("district"),
+          city: data.get("city"),
+          state: data.get("state"),
+          zipCode: data.get("zipCode"),
+          familyCode: data.get("familyCode"),
+          departmentId: data.get("departmentId"),
+        ministerioEntradaEm: data.get("ministerioEntradaEm"),
+        ministerioDesligamentoEm: data.get("ministerioDesligamentoEm"),
+        statusPublico: data.get("statusPublico") === "on",
+        lembreteDizimoAtivo: data.get("lembreteDizimoAtivo") === "on",
+          userActive: data.get("userActive") === "" ? undefined : data.get("userActive") === "true",
+        });
+      },
+      "Membro atualizado com sucesso.",
+    );
+  }
+
+  async function onCreateObreiroSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!token) return;
+
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    const familiaresPersonIds = data.getAll("familiaresPersonIds").map(String).filter(Boolean);
+
+    const novoFamiliarFullName = String(data.get("novoFamiliarFullName") ?? "").trim();
+    const novoFamiliarDisplayName = String(data.get("novoFamiliarDisplayName") ?? "").trim();
+    const novosFamiliares: Record<string, unknown>[] = [];
+
+    if (novoFamiliarFullName && novoFamiliarDisplayName) {
+      novosFamiliares.push({
+        fullName: novoFamiliarFullName,
+        displayName: novoFamiliarDisplayName,
+        participationStatus: data.get("novoFamiliarStatus") || "ativo",
+        birthDate: data.get("novoFamiliarBirthDate"),
+        gender: data.get("novoFamiliarGender") || "nao_informado",
+        cpf: data.get("novoFamiliarCpf"),
+        phone: data.get("novoFamiliarPhone"),
+        whatsapp: data.get("novoFamiliarWhatsapp"),
+        email: data.get("novoFamiliarEmail"),
+        addressLine: data.get("novoFamiliarAddressLine"),
+        district: data.get("novoFamiliarDistrict"),
+        city: data.get("novoFamiliarCity"),
+        state: data.get("novoFamiliarState"),
+        zipCode: data.get("novoFamiliarZipCode"),
+        familyCode: data.get("novoFamiliarFamilyCode"),
+      });
+    }
+
+    await runAction(
+      async () => {
+        await createObreiro(token, {
+          personId: data.get("personId"),
+          cargoEclesiastico: data.get("cargoEclesiastico"),
+          familiaresPersonIds,
+          novosFamiliares,
+        });
+      },
+      "Obreiro cadastrado com sucesso.",
+    );
+
+    form.reset();
+  }
+
+  async function onCreatecongregationSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!token) return;
+
+    const form = event.currentTarget;
+    const data = new FormData(form);
+
+    await runAction(
+      async () => {
+        await createCongregation(token, {
+          name: String(data.get("name") ?? ""),
+          city: String(data.get("city") ?? ""),
+          state: String(data.get("state") ?? ""),
+        });
+      },
+      "Congregação cadastrada.",
+    );
+
+    form.reset();
+  }
+  async function onCreateCultoSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!token) return;
+
+    const form = event.currentTarget;
+    const data = new FormData(form);
+
+    await runAction(
+      async () => {
+        await createCulto(token, {
+          congregationId: data.get("congregationId"),
+          nome: data.get("nome"),
+          dataCulto: data.get("dataCulto"),
+          horario: data.get("horario"),
+          responsavel: data.get("responsavel"),
+          observacao: data.get("observacao"),
+        });
+      },
+      "Culto cadastrado.",
+    );
+
+    form.reset();
+  }
+
+  async function onCreateEventoSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!token) return;
+
+    const form = event.currentTarget;
+    const data = new FormData(form);
+
+    await runAction(
+      async () => {
+        await createEvento(token, {
+          congregationId: data.get("congregationId"),
+          nome: data.get("nome"),
+          dataEvento: data.get("dataEvento"),
+          horario: data.get("horario"),
+          local: data.get("local"),
+          descricao: data.get("descricao"),
+        });
+      },
+      "Evento cadastrado.",
+    );
+
+    form.reset();
+  }
+
+  async function onCreateEscalaSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!token) return;
+
+    const form = event.currentTarget;
+    const data = new FormData(form);
+
+    await runAction(
+      async () => {
+        await createEscala(token, {
+          congregationId: data.get("congregationId"),
+          culto: data.get("culto"),
+          dataEscala: data.get("dataEscala"),
+          horario: data.get("horario"),
+          portaria: data.get("portaria"),
+          som: data.get("som"),
+          limpeza: data.get("limpeza"),
+          dirigente: data.get("dirigente"),
+          pregador: data.get("pregador"),
+          observacao: data.get("observacao"),
+        });
+      },
+      "Escala cadastrada.",
+    );
+
+    form.reset();
+  }
+
+  async function onCreateFinanceiroSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!token) return;
+
+    const form = event.currentTarget;
+    const data = new FormData(form);
+
+    await runAction(
+      async () => {
+        await createFinanceiro(token, {
+          congregationId: data.get("congregationId"),
+          tipo: data.get("tipo"),
+          descricao: data.get("descricao"),
+          valor: Number(data.get("valor") ?? "0"),
+          dataLancamento: data.get("dataLancamento"),
+        });
+      },
+      "Lançamento financeiro cadastrado.",
+    );
+
+    form.reset();
+  }
+
+  async function onCreateDizimoSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!token) return;
+
+    const form = event.currentTarget;
+    const data = new FormData(form);
+
+    await runAction(
+      async () => {
+        await createDizimo(token, {
+          personId: data.get("personId"),
+          valor: Number(data.get("valor") ?? "0"),
+          competencia: data.get("competencia"),
+          status: data.get("status"),
+          pixCopiaECola: data.get("pixCopiaECola"),
+          comprovante: data.get("comprovante"),
+          lembreteAtivo: data.get("lembreteAtivo") === "on",
+          pagoEm: data.get("pagoEm"),
+        });
+      },
+      "Dízimo registrado com sucesso.",
+    );
+
+    form.reset();
+  }
+
+  async function onCreateDepartmentSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!token) return;
+
+    const form = event.currentTarget;
+    const data = new FormData(form);
+
+    await runAction(
+      async () => {
+        await createDepartment(token, {
+          congregationId: data.get("congregationId"),
+          nome: data.get("nome"),
+          tipo: data.get("tipo"),
+          descricao: data.get("descricao"),
+        });
+      },
+      "Departamento cadastrado com sucesso.",
+    );
+
+    form.reset();
+  }
+
+  async function onCreateDepartmentLeaderSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!token) return;
+
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    const departmentId = String(data.get("departmentId") ?? "");
+    if (!departmentId) {
+      setError("Selecione um departamento.");
+      return;
+    }
+
+    await runAction(
+      async () => {
+        await createDepartmentLeader(token, departmentId, {
+          personId: data.get("personId"),
+          cargo: data.get("cargo"),
+          inicioVigencia: data.get("inicioVigencia"),
+          fimVigencia: data.get("fimVigencia"),
+        });
+      },
+      "Liderança de departamento registrada.",
+    );
+
+    form.reset();
+  }
+
+  async function onUpdateChurchSettingsSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!token) return;
+
+    const form = event.currentTarget;
+    const data = new FormData(form);
+
+    await runAction(
+      async () => {
+        await updateChurchSettings(token, {
+          congregationId: data.get("congregationId"),
+          churchName: data.get("churchName"),
+          logoUrl: data.get("logoUrl"),
+        });
+      },
+      "Configuração da igreja atualizada.",
+    );
+  }
+
+  if (!token || !me) {
+    return (
+      <main className="app-shell">
+        <section className="card topbar">
+          <div className="brand-block">
+            <img className="brand-logo" src={brandLogo} alt="ERP Igrejas" />
+            <div>
+              <h1>{APP_TITLE}</h1>
+              <p className="brand-subtitle">Gestão completa de membros, cultos, escalas e finanças</p>
+            </div>
+          </div>
+          
+        </section>
+
+        <section className="card login-card">
+          <h2>{mfaChallenge ? "Confirmação por e-mail" : "Entrar"}</h2>
+
+          {!mfaChallenge && (
+            <form className="form-grid" onSubmit={onLoginSubmit}>
+              <label>
+                E-mail
+                <input name="email" defaultValue={SAMPLE_ADMIN} required />
+              </label>
+              <label>
+                Senha
+                <input type="password" name="password" defaultValue={SAMPLE_PASSWORD} required />
+              </label>
+              <button type="submit" disabled={actionLoading}>{actionLoading ? "Entrando..." : "Acessar painel"}</button>
+            </form>
+          )}
+
+          {mfaChallenge && (
+            <form className="form-grid" onSubmit={onMfaSubmit}>
+              <p className="hint">Conta: {mfaChallenge.email}</p>
+              <label>
+                Código MFA
+                <input
+                  name="mfaCode"
+                  value={mfaCode}
+                  onChange={(event) => setMfaCode(event.target.value)}
+                  inputMode="numeric"
+                  maxLength={6}
+                  required
+                />
+              </label>
+              {mfaChallenge.developmentCode && (
+                <p className="hint">Código de teste: {mfaChallenge.developmentCode}</p>
+              )}
+              <div className="actions">
+                <button type="submit" disabled={actionLoading}>{actionLoading ? "Validando..." : "Validar código"}</button>
+                <button type="button" className="danger" onClick={onCancelMfa} disabled={actionLoading}>Voltar</button>
+              </div>
+            </form>
+          )}
+
+          <p className="hint">Admin demo: {SAMPLE_ADMIN} / {SAMPLE_PASSWORD}</p>
+          <p className="hint">Membro demo: {SAMPLE_MEMBER} / {SAMPLE_MEMBER_PASSWORD}</p>
+          {error && <p className="error-banner">{error}</p>}
+        </section>
+
+        <footer className="site-footer">
+          <p>© {currentYear} Igreja • Todos os direitos reservados.</p>
+          <p><a href={INSTAGRAM_URL} target="_blank" rel="noreferrer">Instagram da Igreja</a></p>
+          <p>Desenvolvido por {DEVELOPER_NAME}</p>
+        </footer>
+      </main>
+    );
+  }
+
+  return (
+    <main className="app-shell">
+      <section className="card topbar">
+        <div className="brand-block">
+          <img className="brand-logo" src={brandLogo} alt="ERP Igrejas" />
+          <div>
+            <h1>{APP_TITLE}</h1>
+            <p className="brand-subtitle">{me.name} • {me.role}</p>
+          </div>
+        </div>
+        <div className="actions">
+          {me.role === "admin" && <span className={`status ${apiOnline ? "online" : "offline"}`}>{apiOnline ? "API online" : "API offline"}</span>}
+          <button type="button" className="danger" onClick={onLogout}>Sair</button>
+        </div>
+      </section>
+
+      {!isMembro && (
+        <section className="card modules-card">
+          <div className="tabs-wrap">
+            <button type="button" className={moduloAtivo === "visao" ? "tab active" : "tab"} onClick={() => setModuloAtivo("visao")}>Visão geral</button>
+            <button type="button" className={moduloAtivo === "membros" ? "tab active" : "tab"} onClick={() => setModuloAtivo("membros")}>Membros</button>
+            <button type="button" className={moduloAtivo === "obreiros" ? "tab active" : "tab"} onClick={() => setModuloAtivo("obreiros")}>Obreiros</button>
+            <button type="button" className={moduloAtivo === "departamentos" ? "tab active" : "tab"} onClick={() => setModuloAtivo("departamentos")}>Departamentos</button>
+            <button type="button" className={moduloAtivo === "congregacoes" ? "tab active" : "tab"} onClick={() => setModuloAtivo("congregacoes")}>Congregações</button>
+            <button type="button" className={moduloAtivo === "cultos" ? "tab active" : "tab"} onClick={() => setModuloAtivo("cultos")}>Cultos e eventos</button>
+            <button type="button" className={moduloAtivo === "escalas" ? "tab active" : "tab"} onClick={() => setModuloAtivo("escalas")}>Escalas</button>
+            <button type="button" className={moduloAtivo === "financeiro" ? "tab active" : "tab"} onClick={() => setModuloAtivo("financeiro")}>Financeiro e dízimos</button>
+          </div>
+        </section>
+      )}
+
+      {loading ? <section className="card">Carregando dados...</section> : (
+        <>
+          {isMembro && painelMembro && (
+            <>
+              <section className="grid-4">
+                <article className="card stat-card"><span>Próximos cultos</span><strong>{painelMembro.proximosCultos.length}</strong></article>
+                <article className="card stat-card"><span>Eventos</span><strong>{painelMembro.eventos.length}</strong></article>
+                <article className="card stat-card"><span>Dízimos pagos</span><strong>{formatCurrency(totalPagoMembro)}</strong></article>
+                <article className="card stat-card"><span>Status</span><strong>{painelMembro.membro.participationStatus}</strong></article>
+              </section>
+
+              <section className="grid-2">
+                <article className="card">
+                  <h2>Cartazes da igreja</h2>
+                  <ul className="list compact-list">
+                    {painelMembro.cartazes.map((cartaz) => (
+                      <li key={cartaz.id}>
+                        <img className="poster-thumb" src={cartaz.imagemUrl} alt={cartaz.titulo} />
+                        <strong>{cartaz.titulo}</strong>
+                        <span>{cartaz.descricao}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </article>
+
+                <article className="card">
+                  <h2>Próximos cultos</h2>
+                  <ul className="list compact-list">
+                    {painelMembro.proximosCultos.map((item) => (
+                      <li key={item.id}>
+                        <strong>{item.nome}</strong>
+                        <span>{formatDate(item.dataCulto)} às {item.horario}  •  {item.responsavel}</span>
+                      </li>
+                    ))}
+                    {painelMembro.proximosCultos.length === 0 && <li>Nenhum culto programado.</li>}
+                  </ul>
+
+                  <h2>Eventos</h2>
+                  <ul className="list compact-list">
+                    {painelMembro.eventos.map((item) => (
+                      <li key={item.id}>
+                        <strong>{item.nome}</strong>
+                        <span>{formatDate(item.dataEvento)}  •  {item.local}</span>
+                      </li>
+                    ))}
+                    {painelMembro.eventos.length === 0 && <li>Nenhum evento programado.</li>}
+                  </ul>
+                </article>
+              </section>
+
+              <section className="grid-2">
+                <article className="card">
+                  <h2>Meus dados pessoais</h2>
+                  <form className="form-grid" onSubmit={onUpdatePerfilMembroSubmit}>
+                    <label>Nome completo<input name="fullName" defaultValue={painelMembro.membro.fullName} required /></label>
+                    <label>Nome de exibição<input name="displayName" defaultValue={painelMembro.membro.displayName} required /></label>
+                    <label>Data de nascimento<input type="date" name="birthDate" defaultValue={painelMembro.membro.birthDate ?? ""} /></label>
+                    <label>Gênero
+                      <select name="gender" defaultValue={painelMembro.membro.gender ?? "nao_informado"}>
+                        <option value="nao_informado">Não informado</option>
+                        <option value="masculino">Masculino</option>
+                        <option value="feminino">Feminino</option>
+                      </select>
+                    </label>
+                    <label>CPF<input name="cpf" defaultValue={painelMembro.membro.cpf ?? ""} /></label>
+                    <label>E-mail<input type="email" name="email" defaultValue={painelMembro.membro.email ?? ""} /></label>
+                    <label>Telefone<input name="phone" defaultValue={painelMembro.membro.phone ?? ""} /></label>
+                    <label>WhatsApp<input name="whatsapp" defaultValue={painelMembro.membro.whatsapp ?? ""} /></label>
+                    <label>Endereço<input name="addressLine" defaultValue={painelMembro.membro.addressLine ?? ""} /></label>
+                    <label>Bairro<input name="district" defaultValue={painelMembro.membro.district ?? ""} /></label>
+                    <label>Cidade<input name="city" defaultValue={painelMembro.membro.city ?? ""} /></label>
+                    <label>UF<input name="state" maxLength={2} defaultValue={painelMembro.membro.state ?? ""} /></label>
+                    <label>CEP<input name="zipCode" defaultValue={painelMembro.membro.zipCode ?? ""} /></label>
+                    <label>Código família<input name="familyCode" defaultValue={painelMembro.membro.familyCode ?? ""} /></label>
+                    <label><input type="checkbox" name="lembreteDizimoAtivo" defaultChecked={painelMembro.membro.lembreteDizimoAtivo ?? false} /> Lembrete de dízimo ativo</label>
+                    <button type="submit" disabled={actionLoading}>{actionLoading ? "Salvando..." : "Salvar meus dados"}</button>
+                  </form>
+                </article>
+
+                <article className="card">
+                  <h2>Minha carteirinha</h2>
+                  <div className="member-card">
+                    <div className="member-card-top">
+                      <p className="member-card-label">MEMBRO DA IGREJA</p>
+                      <img className="member-logo" src={painelMembro.carteirinha.logoUrl || brandLogo} alt="Logo da igreja" />
+                    </div>
+                    <div className="member-card-main">
+                      <div className="member-photo-placeholder">FOTO 3x4</div>
+                      <div className="member-card-info">
+                        <h3>{painelMembro.carteirinha.nomeCompleto}</h3>
+                        <p><strong>Código:</strong> {painelMembro.carteirinha.codigo}</p>
+                        <p><strong>CPF:</strong> {painelMembro.carteirinha.cpf || "Não informado"}</p>
+                        <p><strong>Congregação:</strong> {painelMembro.carteirinha.congregacao}</p>
+                        <p><strong>Validade:</strong> {formatDate(painelMembro.carteirinha.validade)}</p>
+                        <p><strong>Status:</strong> {painelMembro.carteirinha.status}</p>
+                      </div>
+                    </div>
+                    <div className="member-card-footer">
+                      <div className="member-card-meta">
+                        <p><strong>Email:</strong> {painelMembro.carteirinha.email || "Não informado"}</p>
+                        <p><strong>Telefone:</strong> {painelMembro.carteirinha.telefone || "Não informado"}</p>
+                      </div>
+                      <img
+                        className="member-qr"
+                        src={buildQrCodeUrl(`membro:${painelMembro.membro.id}|codigo:${painelMembro.carteirinha.codigo}|cpf:${painelMembro.carteirinha.cpf ?? ""}`)}
+                        alt="QR Code da carteirinha"
+                      />
+                    </div>
+                  </div>
+                  <button type="button" onClick={baixarCarteirinha}>Baixar carteirinha</button>
+
+                  <h2>Pagamentos de dízimos e ofertas</h2>
+                  <ul className="list compact-list">
+                    {painelMembro.pagamentos.map((item) => (
+                      <li key={item.id}>
+                        <strong>{item.competencia}</strong>
+                        <span>{formatCurrency(item.valor)}  •  {item.status}</span>
+                        <span>PIX: {item.pixCopiaECola}</span>
+                      </li>
+                    ))}
+                    {painelMembro.pagamentos.length === 0 && <li>Nenhum pagamento registrado até o momento.</li>}
+                  </ul>
+                </article>
+              </section>
+            </>
+          )}
+
+          {!isMembro && (
+            <>
+              {moduloAtivo === "visao" && (
+            <>
+              <section className="grid-4">
+                <article className="card stat-card"><span>Membros</span><strong>{people.length}</strong></article>
+                <article className="card stat-card"><span>Obreiros</span><strong>{obreiros.length}</strong></article>
+                <article className="card stat-card"><span>Escalas futuras</span><strong>{escalas.length}</strong></article>
+                <article className="card stat-card"><span>Saldo atual</span><strong>{formatCurrency(saldoAtual)}</strong></article>
+              </section>
+
+              {isAdmin && (
+                <section className="card">
+                  <h2>Carteirinhas de membros</h2>
+                  <div className="member-cards-grid">
+                    {allMemberCards.map((card) => (
+                      <div key={card.person.id} className="member-card">
+                        <div className="member-card-top">
+                          <p className="member-card-label">MEMBRO DA IGREJA</p>
+                          <img className="member-logo" src={card.logoUrl} alt="Logo da igreja" />
+                        </div>
+                        <div className="member-card-main">
+                          <div className="member-photo-placeholder">FOTO 3x4</div>
+                          <div className="member-card-info">
+                            <h3>{card.person.displayName}</h3>
+                            <p><strong>Código:</strong> MEM-{card.person.id.slice(-6).toUpperCase()}</p>
+                            <p><strong>CPF:</strong> {card.person.cpf ?? "Não informado"}</p>
+                            <p><strong>Congregação:</strong> {card.congregationName}</p>
+                            <p><strong>Status:</strong> {card.person.participationStatus}</p>
+                          </div>
+                        </div>
+                        <div className="member-card-footer">
+                          <div className="member-card-meta">
+                            <p><strong>E-mail:</strong> {card.person.email ?? "Não informado"}</p>
+                          </div>
+                          <img className="member-qr" src={card.qrUrl} alt={`QR do membro ${card.person.displayName}`} />
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const html = `<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Carteirinha - ${card.person.displayName}</title>
+</head>
+ <body style="font-family:Arial,sans-serif;background:#f3f6ff;padding:24px;">
+   <div style="max-width:460px;margin:0 auto;border-radius:24px;border:1px solid #dce3f2;background:linear-gradient(160deg, #ffffff 0%, #f6f9ff 100%);padding:18px;position:relative;overflow:hidden;box-shadow:0 14px 34px rgba(17,30,61,0.12);">
+     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
+       <p style="font-size:12px;color:#304ffe;font-weight:700;letter-spacing:0.08em;margin:0;">MEMBRO DA IGREJA</p>
+       <img style="max-height:56px;max-width:180px;object-fit:contain;" src="${card.logoUrl}" alt="Logo" />
+     </div>
+     <div style="display:grid;grid-template-columns:108px 1fr;gap:12px;">
+       <div style="width:108px;height:134px;border-radius:16px;border:1px solid #d7e1fb;background:linear-gradient(180deg, #f8fbff 0%, #edf3ff 100%);display:flex;align-items:center;justify-content:center;text-align:center;color:#52607a;font-size:12px;font-weight:700;">FOTO 3x4</div>
+       <div>
+         <h1 style="font-size:19px;margin:0 0 8px;color:#1c2335;">${card.person.fullName}</h1>
+         <p style="margin:3px 0;"><strong>Código:</strong> MEM-${card.person.id.slice(-6).toUpperCase()}</p>
+         <p style="margin:3px 0;"><strong>CPF:</strong> ${card.person.cpf ?? "Não informado"}</p>
+         <p style="margin:3px 0;"><strong>Congregação:</strong> ${card.congregationName}</p>
+         <p style="margin:3px 0;"><strong>Status:</strong> ${card.person.participationStatus}</p>
+       </div>
+     </div>
+     <div style="margin-top:12px;display:flex;justify-content:space-between;align-items:flex-end;gap:12px;">
+       <div style="font-size:12px;color:#52607a;">
+         <div><strong>E-mail:</strong> ${card.person.email ?? "Não informado"}</div>
+       </div>
+       <img style="width:124px;height:124px;border:1px solid #dce3f2;border-radius:12px;background:#fff;padding:6px;" src="${card.qrUrl}" alt="QR Code" />
+     </div>
+   </div>
+ </body>
+</html>`;
+                            const blob = new Blob([html], { type: "text/html;charset=utf-8" });
+                            const url = URL.createObjectURL(blob);
+                            const anchor = document.createElement("a");
+                            anchor.href = url;
+                            anchor.download = `carteirinha-${card.person.displayName.toLowerCase().replace(/\s+/g, "-")}.html`;
+                            anchor.click();
+                            URL.revokeObjectURL(url);
+                          }}
+                        >
+                          Baixar carteirinha
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              )}
+            </>
+          )}
+
+          {moduloAtivo === "membros" && (
+            <section className="grid-2">
+              <article className="card">
+                <div className="section-header">
+                  <h2>Lista de membros</h2>
+                  <input placeholder="Buscar membro" value={search} onChange={(e) => setSearch(e.target.value)} />
+                </div>
+                <ul className="list compact-list selectable-list">
+                  {filteredPeople.map((person) => (
+                    <li key={person.id} className={selectedPersonId === person.id ? "selected" : ""} onClick={() => setSelectedPersonId(person.id)}>
+                      <strong>{person.displayName}</strong> • {person.participationStatus}
+                      <span>{person.email ?? "Sem e-mail"} • {person.whatsapp ?? person.phone ?? "Sem telefone"}</span>
+                    </li>
+                  ))}
+                </ul>
+              </article>
+
+              <article className="card">
+                <h2>Editar membro selecionado</h2>
+                {!selectedPerson && <p className="hint">Selecione um membro na lista para editar status e dados.</p>}
+                {selectedPerson && (
+                  <form key={selectedPerson.id} className="form-grid" onSubmit={onUpdatePersonSubmit}>
+                    <label>Nome completo<input name="fullName" defaultValue={selectedPerson.fullName} required /></label>
+                    <label>Nome de exibição<input name="displayName" defaultValue={selectedPerson.displayName} required /></label>
+                    <label>Status<select name="participationStatus" defaultValue={selectedPerson.participationStatus}><option value="ativo">Ativo</option><option value="inativo">Inativo</option><option value="visitante">Visitante</option></select></label>
+                    <label>Data de nascimento<input type="date" name="birthDate" defaultValue={selectedPerson.birthDate ?? ""} /></label>
+                    <label>Gênero
+                      <select name="gender" defaultValue={selectedPerson.gender ?? "nao_informado"}>
+                        <option value="nao_informado">Não informado</option>
+                        <option value="masculino">Masculino</option>
+                        <option value="feminino">Feminino</option>
+                      </select>
+                    </label>
+                    <label>CPF<input name="cpf" defaultValue={selectedPerson.cpf ?? ""} /></label>
+                    <label>E-mail<input type="email" name="email" defaultValue={selectedPerson.email ?? ""} /></label>
+                    <label>Telefone<input name="phone" defaultValue={selectedPerson.phone ?? ""} /></label>
+                    <label>WhatsApp<input name="whatsapp" defaultValue={selectedPerson.whatsapp ?? ""} /></label>
+                    <label>Endereço<input name="addressLine" defaultValue={selectedPerson.addressLine ?? ""} /></label>
+                    <label>Bairro<input name="district" defaultValue={selectedPerson.district ?? ""} /></label>
+                    <label>Cidade<input name="city" defaultValue={selectedPerson.city ?? ""} /></label>
+                    <label>UF<input name="state" maxLength={2} defaultValue={selectedPerson.state ?? ""} /></label>
+                    <label>CEP<input name="zipCode" defaultValue={selectedPerson.zipCode ?? ""} /></label>
+                    <label>Código família<input name="familyCode" defaultValue={selectedPerson.familyCode ?? ""} /></label>
+                    <label>Departamento<select name="departmentId" defaultValue={selectedPerson.departmentId ?? ""}><option value="">Sem departamento</option>{departments.filter((department) => department.congregationId === selectedPerson.congregationId).map((department) => <option key={department.id} value={department.id}>{department.nome}</option>)}</select></label>
+                    <label>Entrada no ministério<input type="date" name="ministerioEntradaEm" defaultValue={selectedPerson.ministerioEntradaEm ?? ""} /></label>
+                    <label>Desligamento do ministério<input type="date" name="ministerioDesligamentoEm" defaultValue={selectedPerson.ministerioDesligamentoEm ?? ""} /></label>
+                    <label><input type="checkbox" name="statusPublico" defaultChecked={selectedPerson.statusPublico ?? true} /> Permitir consulta pública de status</label>
+                    <label><input type="checkbox" name="lembreteDizimoAtivo" defaultChecked={selectedPerson.lembreteDizimoAtivo ?? false} /> Lembrete de dízimo ativo</label>
+                    {selectedPerson.linkedUserEmail && isAdmin && (
+                      <label>Acesso ao sistema
+                        <select name="userActive" defaultValue={selectedPerson.linkedUserActive === undefined ? "" : String(selectedPerson.linkedUserActive)}>
+                          <option value="">Manter como está</option>
+                          <option value="true">Ativar usuário</option>
+                          <option value="false">Desativar usuário</option>
+                        </select>
+                      </label>
+                    )}
+                    <button type="submit" disabled={actionLoading}>{actionLoading ? "Salvando..." : "Salvar alterações"}</button>
+                  </form>
+                )}
+              </article>
+
+              <article className="card">
+                <h2>Novo membro</h2>
+                <form className="form-grid" onSubmit={onCreatePersonSubmit}>
+                  <label>Nome completo<input name="fullName" required /></label>
+                  <label>Nome de exibição<input name="displayName" required /></label>
+                  <label>Congregação<select name="congregationId" required>{congregations.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+                  <label>Status<select name="participationStatus" defaultValue="ativo"><option value="ativo">Ativo</option><option value="inativo">Inativo</option><option value="visitante">Visitante</option></select></label>
+                  <label>Data de nascimento<input type="date" name="birthDate" /></label>
+                  <label>Gênero
+                    <select name="gender" defaultValue="nao_informado">
+                      <option value="nao_informado">Não informado</option>
+                      <option value="masculino">Masculino</option>
+                      <option value="feminino">Feminino</option>
+                    </select>
+                  </label>
+                  <label>CPF<input name="cpf" /></label>
+                  <label>Departamento<select name="departmentId" defaultValue=""><option value="">Sem departamento</option>{departments.map((department) => <option key={department.id} value={department.id}>{department.nome}</option>)}</select></label>
+                  <label>Entrada no ministério<input type="date" name="ministerioEntradaEm" /></label>
+                  <label>Desligamento do ministério<input type="date" name="ministerioDesligamentoEm" /></label>
+                  <label><input type="checkbox" name="statusPublico" defaultChecked /> Permitir consulta pública de status</label>
+                  <label>E-mail<input type="email" name="email" /></label>
+                  <label>Telefone<input name="phone" required /></label>
+                  <label>WhatsApp<input name="whatsapp" required /></label>
+                  <label>Endereço<input name="addressLine" required /></label>
+                  <label>Bairro<input name="district" required /></label>
+                  <label>Cidade<input name="city" required /></label>
+                  <label>UF<input name="state" maxLength={2} required /></label>
+                  <label>CEP<input name="zipCode" required /></label>
+                  <label>Código família<input name="familyCode" /></label>
+                  <label><input type="checkbox" name="lembreteDizimoAtivo" defaultChecked /> Lembrete de dízimo ativo</label>
+                  <button type="submit" disabled={actionLoading}>{actionLoading ? "Salvando..." : "Cadastrar membro"}</button>
+                </form>
+              </article>
+            </section>
+          )}
+
+          {moduloAtivo === "obreiros" && (
+            <section className="grid-2">
+              <article className="card">
+                <h2>Lista de obreiros</h2>
+                <ul className="list compact-list">
+                  {obreiros.map((obreiro) => (
+                    <li key={obreiro.id}>
+                      <strong>{obreiro.nome}</strong>  •  {obreiro.cargoEclesiastico}
+                      <span>Familiares: {obreiro.familiares.map((item) => item.nome).join(", ") || "Nenhum"}</span>
+                    </li>
+                  ))}
+                </ul>
+              </article>
+              <article className="card">
+                <h2>Novo obreiro</h2>
+                <form className="form-grid" onSubmit={onCreateObreiroSubmit}>
+                  <label>Membro base<select name="personId" required>{people.map((person) => <option key={person.id} value={person.id}>{person.displayName}</option>)}</select></label>
+                  <label>Cargo eclesiástico<input name="cargoEclesiastico" placeholder="Ex.: Diácono, Presbítero" required /></label>
+                  <label>Familiares já cadastrados (multi-seleção)
+                    <select name="familiaresPersonIds" multiple size={5}>{people.map((person) => <option key={person.id} value={person.id}>{person.displayName}</option>)}</select>
+                  </label>
+                  <h3>Novo familiar (opcional)</h3>
+                  <label>Nome completo<input name="novoFamiliarFullName" /></label>
+                  <label>Nome de exibição<input name="novoFamiliarDisplayName" /></label>
+                  <label>Status<select name="novoFamiliarStatus" defaultValue="ativo"><option value="ativo">Ativo</option><option value="inativo">Inativo</option><option value="visitante">Visitante</option></select></label>
+                  <label>Data de nascimento<input type="date" name="novoFamiliarBirthDate" /></label>
+                  <label>Gênero
+                    <select name="novoFamiliarGender" defaultValue="nao_informado">
+                      <option value="nao_informado">Não informado</option>
+                      <option value="masculino">Masculino</option>
+                      <option value="feminino">Feminino</option>
+                    </select>
+                  </label>
+                  <label>CPF<input name="novoFamiliarCpf" /></label>
+                  <label>E-mail<input type="email" name="novoFamiliarEmail" /></label>
+                  <label>Telefone<input name="novoFamiliarPhone" /></label>
+                  <label>WhatsApp<input name="novoFamiliarWhatsapp" /></label>
+                  <label>Endereço<input name="novoFamiliarAddressLine" /></label>
+                  <label>Bairro<input name="novoFamiliarDistrict" /></label>
+                  <label>Cidade<input name="novoFamiliarCity" /></label>
+                  <label>UF<input name="novoFamiliarState" maxLength={2} /></label>
+                  <label>CEP<input name="novoFamiliarZipCode" /></label>
+                  <label>Código família<input name="novoFamiliarFamilyCode" /></label>
+                  <button type="submit" disabled={actionLoading}>{actionLoading ? "Salvando..." : "Cadastrar obreiro"}</button>
+                </form>
+              </article>
+            </section>
+          )}
+
+          {moduloAtivo === "departamentos" && (
+            <section className="grid-2">
+              <article className="card">
+                <h2>Departamentos cadastrados</h2>
+                <ul className="list compact-list">
+                  {departments.map((department) => {
+                    const congregation = congregations.find((item) => item.id === department.congregationId);
+                    const leaders = departmentLeaders[department.id] ?? [];
+                    return (
+                      <li key={department.id}>
+                        <strong>{department.nome}</strong>
+                        <span>{department.tipo}  •  {congregation?.name ?? "Congregação"}</span>
+                        {department.descricao && <span>{department.descricao}</span>}
+                        <span>Lideranças: {leaders.length}</span>
+                      </li>
+                    );
+                  })}
+                </ul>
+
+                <h2>Novo departamento</h2>
+                <form className="form-grid" onSubmit={onCreateDepartmentSubmit}>
+                  <label>Congregação<select name="congregationId" required>{congregations.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+                  <label>Nome<input name="nome" required /></label>
+                  <label>Tipo<select name="tipo" defaultValue="outros"><option value="criancas">Crianças</option><option value="jovens">Jovens</option><option value="senhoras">Senhoras</option><option value="varoes">Varões</option><option value="missoes">Missões</option><option value="louvor">Louvor</option><option value="outros">Outros</option></select></label>
+                  <label>Descrição<input name="descricao" /></label>
+                  <button type="submit" disabled={actionLoading}>{actionLoading ? "Salvando..." : "Cadastrar departamento"}</button>
+                </form>
+              </article>
+
+              <article className="card">
+                <h2>Definir líder de departamento</h2>
+                <form className="form-grid" onSubmit={onCreateDepartmentLeaderSubmit}>
+                  <label>Departamento<select name="departmentId" required>{departments.map((item) => <option key={item.id} value={item.id}>{item.nome}</option>)}</select></label>
+                  <label>Líder (membro)<select name="personId" required>{people.map((person) => <option key={person.id} value={person.id}>{person.displayName}</option>)}</select></label>
+                  <label>Cargo<input name="cargo" placeholder="Ex.: Líder, Vice-líder" required /></label>
+                  <label>Início da vigência<input type="date" name="inicioVigencia" required /></label>
+                  <label>Fim da vigência<input type="date" name="fimVigencia" /></label>
+                  <button type="submit" disabled={actionLoading}>{actionLoading ? "Salvando..." : "Salvar liderança"}</button>
+                </form>
+
+                <h2>Configuração da igreja (logo da carteirinha)</h2>
+                <form className="form-grid" onSubmit={onUpdateChurchSettingsSubmit}>
+                  <label>Congregação<select name="congregationId" required>{congregations.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+                  <label>Nome da igreja<input name="churchName" placeholder="Ex.: Igreja Assembleia Vida" /></label>
+                  <label>URL da logo<input name="logoUrl" placeholder="/imagens/logo-sistema.svg" /></label>
+                  <button type="submit" disabled={actionLoading}>{actionLoading ? "Salvando..." : "Salvar configuração"}</button>
+                </form>
+
+                <ul className="list compact-list">
+                  {Object.values(churchSettings).map((setting) => {
+                    const congregation = congregations.find((item) => item.id === setting.congregationId);
+                    return (
+                      <li key={setting.congregationId}>
+                        <strong>{congregation?.name ?? setting.congregationId}</strong>
+                        <span>Nome exibido: {setting.churchName ?? "(não definido)"}</span>
+                        <span>Logo: {setting.logoUrl ?? "(não definida)"}</span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </article>
+            </section>
+          )}
+
+          {moduloAtivo === "congregacoes" && (
+            <section className="grid-2">
+              <article className="card">
+                <h2>Congregações</h2>
+                <ul className="list compact-list">
+                  {congregations.map((congregation) => <li key={congregation.id}><strong>{congregation.name}</strong><span>{congregation.city}/{congregation.state}</span></li>)}
+                </ul>
+              </article>
+              <article className="card">
+                <h2>Nova congregação</h2>
+                <form className="form-grid" onSubmit={onCreatecongregationSubmit}>
+                  <label>Nome<input name="name" required /></label>
+                  <label>Cidade<input name="city" required /></label>
+                  <label>Estado<input name="state" maxLength={2} required /></label>
+                  <button type="submit" disabled={actionLoading}>{actionLoading ? "Salvando..." : "Cadastrar"}</button>
+                </form>
+              </article>
+            </section>
+          )}
+
+          {moduloAtivo === "cultos" && (
+            <section className="grid-2">
+              <article className="card">
+                <h2>Cultos</h2>
+                <ul className="list compact-list">
+                  {cultos.map((item) => <li key={item.id}><strong>{item.nome}</strong><span>{new Date(item.dataCulto).toLocaleDateString("pt-BR")} às {item.horario}  •  {item.responsavel}</span></li>)}
+                </ul>
+                <h2>Eventos</h2>
+                <ul className="list compact-list">
+                  {eventos.map((item) => <li key={item.id}><strong>{item.nome}</strong><span>{new Date(item.dataEvento).toLocaleDateString("pt-BR")}  •  {item.local}</span></li>)}
+                </ul>
+              </article>
+              <article className="card">
+                <h2>Novo culto</h2>
+                <form className="form-grid" onSubmit={onCreateCultoSubmit}>
+                  <label>Congregação<select name="congregationId" required>{congregations.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+                  <label>Nome do culto<input name="nome" required /></label>
+                  <label>Data<input type="date" name="dataCulto" required /></label>
+                  <label>Horário<input type="time" name="horario" required /></label>
+                  <label>Responsável<input name="responsavel" required /></label>
+                  <label>Observação<input name="observacao" /></label>
+                  <button type="submit" disabled={actionLoading}>{actionLoading ? "Salvando..." : "Cadastrar culto"}</button>
+                </form>
+                <h2>Novo evento</h2>
+                <form className="form-grid" onSubmit={onCreateEventoSubmit}>
+                  <label>Congregação<select name="congregationId" required>{congregations.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+                  <label>Nome do evento<input name="nome" required /></label>
+                  <label>Data<input type="date" name="dataEvento" required /></label>
+                  <label>Horário<input type="time" name="horario" /></label>
+                  <label>Local<input name="local" required /></label>
+                  <label>Descrição<input name="descricao" /></label>
+                  <button type="submit" disabled={actionLoading}>{actionLoading ? "Salvando..." : "Cadastrar evento"}</button>
+                </form>
+              </article>
+            </section>
+          )}
+
+          {moduloAtivo === "escalas" && (
+            <section className="grid-2">
+              <article className="card">
+                <h2>Escalas de culto</h2>
+                <ul className="list compact-list">
+                  {escalas.map((item) => <li key={item.id}><strong>{item.culto}</strong><span>{new Date(item.dataEscala).toLocaleDateString("pt-BR")}  •  Dirigente: {item.dirigente}  •  Pregador: {item.pregador}</span></li>)}
+                </ul>
+              </article>
+              <article className="card">
+                <h2>Nova escala</h2>
+                <form className="form-grid" onSubmit={onCreateEscalaSubmit}>
+                  <label>Congregação<select name="congregationId" required>{congregations.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+                  <label>Culto<input name="culto" required /></label>
+                  <label>Data<input type="date" name="dataEscala" required /></label>
+                  <label>Horário<input type="time" name="horario" required /></label>
+                  <label>Portaria<input name="portaria" required /></label>
+                  <label>Som<input name="som" required /></label>
+                  <label>Limpeza<input name="limpeza" required /></label>
+                  <label>Dirigente<input name="dirigente" required /></label>
+                  <label>Pregador<input name="pregador" required /></label>
+                  <label>Observação<input name="observacao" /></label>
+                  <button type="submit" disabled={actionLoading}>{actionLoading ? "Salvando..." : "Cadastrar escala"}</button>
+                </form>
+              </article>
+            </section>
+          )}
+
+          {moduloAtivo === "financeiro" && (
+            <section className="grid-2">
+              <article className="card">
+                <h2>Painel financeiro</h2>
+                <div className="finance-grid">
+                  <div><span>Dízimos</span><strong>{formatCurrency(totalDizimos)}</strong></div>
+                  <div><span>Ofertas</span><strong>{formatCurrency(totalOfertas)}</strong></div>
+                  <div><span>Despesas</span><strong>{formatCurrency(totalDespesas)}</strong></div>
+                  <div><span>Saldo</span><strong>{formatCurrency(saldoAtual)}</strong></div>
+                </div>
+                <ul className="list compact-list">
+                  {financeiro.map((item) => <li key={item.id}><strong>{item.descricao}</strong><span>{item.tipo}  •  {formatCurrency(item.valor)}</span></li>)}
+                </ul>
+                <h2>Dízimos via PIX</h2>
+                <ul className="list compact-list">
+                  {dizimos.map((item) => <li key={item.id}><strong>{item.competencia}</strong><span>{formatCurrency(item.valor)}  •  {item.status}  •  lembrete: {item.lembreteAtivo ? "ativo" : "inativo"}</span></li>)}
+                </ul>
+              </article>
+              <article className="card">
+                <h2>Novo lançamento</h2>
+                <form className="form-grid" onSubmit={onCreateFinanceiroSubmit}>
+                  <label>Congregação<select name="congregationId" required>{congregations.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+                  <label>Tipo<select name="tipo" defaultValue="dizimo"><option value="dizimo">Dízimo</option><option value="oferta">Oferta</option><option value="despesa">Despesa</option></select></label>
+                  <label>Descrição<input name="descricao" required /></label>
+                  <label>Valor<input name="valor" type="number" step="0.01" required /></label>
+                  <label>Data<input name="dataLancamento" type="date" required /></label>
+                  <button type="submit" disabled={actionLoading}>{actionLoading ? "Salvando..." : "Cadastrar lançamento"}</button>
+                </form>
+                <h2>Dízimo via PIX</h2>
+                <form className="form-grid" onSubmit={onCreateDizimoSubmit}>
+                  <label>Membro<select name="personId" required>{people.map((person) => <option key={person.id} value={person.id}>{person.displayName}</option>)}</select></label>
+                  <label>Competência (mês)<input name="competencia" placeholder="2026-12" required /></label>
+                  <label>Valor<input name="valor" type="number" step="0.01" required /></label>
+                  <label>Status<select name="status" defaultValue="pendente"><option value="pendente">Pendente</option><option value="confirmado">Confirmado</option></select></label>
+                  <label>PIX copia e cola<input name="pixCopiaECola" required /></label>
+                  <label>Comprovante (URL ou código)<input name="comprovante" /></label>
+                  <label>Pago em<input type="datetime-local" name="pagoEm" /></label>
+                  <label><input type="checkbox" name="lembreteAtivo" defaultChecked /> Lembrete ativo</label>
+                  <button type="submit" disabled={actionLoading}>{actionLoading ? "Salvando..." : "Registrar dízimo"}</button>
+                </form>
+              </article>
+            </section>
+          )}
+
+          <section className="card">
+            <h2>Últimos eventos de auditoria</h2>
+            <ul className="list compact-list">
+              {auditEvents.map((event) => <li key={event.id}><strong>{event.eventType}</strong><span>{new Date(event.createdAt).toLocaleString("pt-BR")}</span></li>)}
+              {auditEvents.length === 0 && <li>Sem eventos ou sem permissão para visualizar.</li>}
+            </ul>
+          </section>
+
+            </>
+          )}
+        </>
+      )}
+
+      {success && <p className="success-banner">{success}</p>}
+      {error && <p className="error-banner">{error}</p>}
+
+      <footer className="site-footer">
+        <p>© {currentYear} Igreja  •  Todos os direitos reservados.</p>
+        <p><a href={INSTAGRAM_URL} target="_blank" rel="noreferrer">Instagram da Igreja</a></p>
+        <p>Desenvolvido por {DEVELOPER_NAME}</p>
+      </footer>
+    </main>
+  );
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

@@ -1,0 +1,491 @@
+:root {
+  --brand-primary: #304ffe;
+  --brand-secondary: #00b8d4;
+  --brand-success: #1b7f4b;
+  --brand-danger: #b3261e;
+  --text-primary: #162033;
+  --text-muted: #52607a;
+  --surface: #ffffff;
+  --surface-soft: #f3f6ff;
+  --border: #dce3f2;
+
+  font-family: "Inter", "Segoe UI", sans-serif;
+  color: var(--text-primary);
+  background: #f3f6ff;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background:
+    linear-gradient(rgba(244, 247, 255, 0.42), rgba(244, 247, 255, 0.55)),
+    url("/imagens/fundo-pao-vinho.png") center/cover fixed no-repeat;
+}
+
+.app-shell {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 24px;
+}
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 18px;
+  margin-bottom: 16px;
+  box-shadow: 0 8px 18px rgba(48, 79, 254, 0.06);
+}
+
+.topbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  background: linear-gradient(135deg, #ffffff 0%, #f6f9ff 60%, #eef5ff 100%);
+}
+
+.brand-block {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.brand-logo {
+  width: clamp(150px, 22vw, 220px);
+  height: auto;
+  max-height: 62px;
+  object-fit: contain;
+}
+
+.topbar h1 {
+  margin: 0;
+  font-size: 1.4rem;
+}
+
+.brand-subtitle {
+  margin: 2px 0 0;
+  color: var(--text-muted);
+  font-size: 0.92rem;
+}
+
+.status {
+  font-weight: 700;
+  padding: 8px 12px;
+  border-radius: 999px;
+  background: var(--surface-soft);
+}
+
+.status.online {
+  color: var(--brand-success);
+}
+
+.status.offline {
+  color: var(--brand-danger);
+}
+
+.login-card {
+  max-width: 460px;
+}
+
+.form-grid {
+  display: grid;
+  gap: 12px;
+}
+
+.form-grid label {
+  display: grid;
+  gap: 6px;
+  font-weight: 600;
+}
+
+input,
+button {
+  border-radius: 10px;
+  border: 1px solid #cad4ed;
+  padding: 10px 12px;
+  font-size: 0.95rem;
+}
+
+input:focus {
+  outline: 2px solid rgba(48, 79, 254, 0.2);
+  border-color: var(--brand-primary);
+}
+
+button {
+  background: linear-gradient(135deg, var(--brand-primary) 0%, var(--brand-secondary) 100%);
+  color: #fff;
+  border: none;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+button:disabled {
+  opacity: 0.7;
+  cursor: default;
+}
+
+button.danger {
+  background: linear-gradient(135deg, #d9433a 0%, #b3261e 100%);
+}
+
+.hint {
+  color: var(--text-muted);
+}
+
+.user-card {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+
+.actions {
+  display: flex;
+  gap: 8px;
+}
+
+.hero-card {
+  color: #fff;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  min-height: 180px;
+}
+
+.hero-label {
+  margin: 0;
+  font-size: 0.82rem;
+  opacity: 0.9;
+}
+
+.hero-card h2 {
+  margin: 8px 0 10px;
+}
+
+.hero-card p {
+  margin: 0 0 12px;
+  max-width: 620px;
+  opacity: 0.94;
+}
+
+.carousel-controls {
+  display: flex;
+  gap: 8px;
+}
+
+.dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  background: rgba(255, 255, 255, 0.25);
+  padding: 0;
+}
+
+.dot.active {
+  background: #fff;
+}
+
+.grid-4 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+}
+
+.grid-2 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 12px;
+}
+
+.stat-card {
+  background: linear-gradient(180deg, #ffffff 0%, #f6f9ff 100%);
+}
+
+.stat-card strong {
+  font-size: 1.35rem;
+  color: var(--brand-primary);
+}
+
+.section-header {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.inline-form {
+  display: flex;
+  gap: 8px;
+}
+
+.finance-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.finance-grid div {
+  background: #f7f9ff;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px;
+  display: grid;
+  gap: 4px;
+}
+
+.finance-grid span {
+  color: var(--text-muted);
+  font-size: 0.84rem;
+}
+
+.finance-grid strong {
+  color: #1f2c46;
+}
+
+.list {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 8px;
+}
+
+.compact-list {
+  padding-left: 0;
+}
+
+.compact-list li {
+  list-style: none;
+  border: 1px solid #e6ecf9;
+  border-radius: 10px;
+  padding: 10px;
+  display: grid;
+  gap: 4px;
+  background: #fcfdff;
+}
+
+.compact-list li span {
+  color: var(--text-muted);
+  font-size: 0.86rem;
+}
+
+.selectable-list li {
+  cursor: pointer;
+}
+
+.selectable-list li.selected {
+  border-color: #9fb3ef;
+  box-shadow: inset 0 0 0 1px #8ea6ee;
+  background: #eef4ff;
+}
+
+.poster-thumb {
+  width: 100%;
+  max-height: 180px;
+  object-fit: cover;
+  border-radius: 10px;
+  border: 1px solid #e6ecf9;
+  margin-bottom: 6px;
+}
+
+.member-card {
+  border: 1px solid #dfe7fb;
+  background: linear-gradient(160deg, #ffffff 0%, #f6f9ff 100%);
+  border-radius: 22px;
+  padding: 16px;
+  margin-bottom: 10px;
+  box-shadow: 0 12px 30px rgba(27, 38, 70, 0.1);
+}
+
+.member-card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.member-card-label {
+  margin: 0;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #3556c8;
+}
+
+.member-logo {
+  max-height: 52px;
+  max-width: 180px;
+  object-fit: contain;
+}
+
+.member-card-main {
+  display: grid;
+  grid-template-columns: 102px 1fr;
+  gap: 12px;
+  align-items: start;
+}
+
+.member-photo-placeholder {
+  width: 102px;
+  height: 128px;
+  border-radius: 14px;
+  border: 1px solid #d3def8;
+  background: linear-gradient(180deg, #f8fbff 0%, #edf3ff 100%);
+  color: #4a5a7f;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.member-card-info h3 {
+  margin: 0 0 8px;
+  font-size: 1.05rem;
+}
+
+.member-card-info p {
+  margin: 3px 0;
+  font-size: 0.88rem;
+}
+
+.member-card-footer {
+  margin-top: 10px;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.member-card-meta p {
+  margin: 3px 0;
+  font-size: 0.8rem;
+  color: #4e5e85;
+}
+
+.member-qr {
+  width: 124px;
+  height: 124px;
+  border: 1px solid #dce3f2;
+  border-radius: 12px;
+  background: #fff;
+  padding: 6px;
+}
+
+.member-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 12px;
+}
+
+
+.modules-card {
+  padding: 10px 12px;
+}
+
+.tabs-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tab {
+  background: #eaf0ff;
+  color: #23324f;
+  border: 1px solid #d5def4;
+  padding: 8px 12px;
+}
+
+.tab.active {
+  background: linear-gradient(135deg, var(--brand-primary) 0%, var(--brand-secondary) 100%);
+  color: #fff;
+}
+
+select {
+  border-radius: 10px;
+  border: 1px solid #cad4ed;
+  padding: 10px 12px;
+  font-size: 0.95rem;
+  background: #fff;
+}
+
+select:focus {
+  outline: 2px solid rgba(48, 79, 254, 0.2);
+  border-color: var(--brand-primary);
+}
+
+.success-banner {
+  background: #e9f8ef;
+  border: 1px solid #9ed7b2;
+  color: #145a32;
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin-top: 12px;
+}
+.error-banner {
+  background: #fce8e6;
+  border: 1px solid #f6aea9;
+  color: #8d1b14;
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+
+@media (max-width: 720px) {
+  .app-shell {
+    padding: 14px;
+  }
+
+  .topbar,
+  .user-card,
+  .hero-card {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .inline-form {
+    width: 100%;
+  }
+
+  .inline-form input {
+    flex: 1;
+  }
+}
+
+
+
+
+
+
+.site-footer {
+  margin: 20px 0 8px;
+  padding: 18px;
+  border-radius: 14px;
+  border: 1px solid #dce3f2;
+  background: rgba(255, 255, 255, 0.82);
+  backdrop-filter: blur(1px);
+  text-align: center;
+  color: #23324f;
+}
+
+.site-footer p {
+  margin: 4px 0;
+}
+
+.site-footer a {
+  color: #304ffe;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.site-footer a:hover {
+  text-decoration: underline;
+}
+
